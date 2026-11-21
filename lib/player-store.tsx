@@ -42,6 +42,7 @@ type YTPlayer = {
   setVolume: (v: number) => void;
   getCurrentTime: () => number; getDuration: () => number;
   getPlayerState: () => number;
+  getVideoData?: () => { video_id?: string };
 };
 type YTNamespace = {
   Player: new (el: HTMLElement | string, opts: Record<string, unknown>) => YTPlayer;
@@ -292,6 +293,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const togglePlay = useCallback(() => {
     const yt = ytRef.current;
     if (!yt || !readyRef.current) { playTrackInternal(currentTrackRef.current); return; }
+    // Sin video cargado (sesion nueva o tras recargar): playVideo() no hace nada y la UI
+    // mostraba "Pausar" en silencio. Cargamos la pista actual en el mismo gesto.
+    let loaded = "";
+    try { loaded = yt.getVideoData?.()?.video_id ?? ""; } catch {}
+    if (!loaded) { playTrackInternal(currentTrackRef.current); return; }
     try {
       const S = window.YT?.PlayerState; const st = yt.getPlayerState();
       if (S && st === S.PLAYING) { yt.pauseVideo(); setIsPlaying(false); isPlayingRef.current = false; }

@@ -9,6 +9,7 @@ import type { Track } from "@/lib/types";
 const STORE_KEY = "decaciones:artwork:v1";
 const mem = new Map<string, string>(); // trackId -> artworkUrl
 const inflight = new Map<string, Promise<string | null>>();
+const misses = new Set<string>(); // sin portada en iTunes: no reintentar (usa la local)
 const subs = new Set<() => void>();
 let loaded = false;
 
@@ -50,12 +51,13 @@ export async function resolveArtwork(track: Pick<Track, "id" | "spotifyQuery">):
   load();
   const cached = mem.get(track.id);
   if (cached) return cached;
+  if (misses.has(track.id)) return null;
   const existing = inflight.get(track.id);
   if (existing) return existing;
   const p = (async () => {
     try {
       const r = await fetch(`/api/music/resolve?q=${encodeURIComponent(track.spotifyQuery)}`, { cache: "force-cache" });
-      if (!r.ok) return null;
+      if (!r.ok) { misses.add(track.id); return null; }
       const d = (await r.json()) as { artwork?: string };
       if (d.artwork) { mem.set(track.id, d.artwork); persist(); emit(); return d.artwork; }
       return null;
